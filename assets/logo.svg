@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+    <defs>
+        <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#1A237E;stop-opacity:1" />
+            <stop offset="100%" style="stop-color:#0D47A1;stop-opacity:1" />
+        </linearGradient>
+        <linearGradient id="iconGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#42A5F5;stop-opacity:1" />
+            <stop offset="100%" style="stop-color:#E3F2FD;stop-opacity:1" />
+        </linearGradient>
+    </defs>
+
+    <!-- Background Circle -->
+    <circle cx="256" cy="256" r="240" fill="url(#bgGrad)" />
+    <circle cx="256" cy="256" r="230" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.15" />
+
+    <!-- Monitor Screen -->
+    <rect x="156" y="120" width="200" height="150" rx="12" fill="url(#iconGrad)" opacity="0.95" />
+    <!-- Monitor Stand -->
+    <rect x="225" y="270" width="62" height="20" rx="4" fill="#FFFFFF" opacity="0.4" />
+    <!-- Monitor Base -->
+    <rect x="205" y="290" width="102" height="10" rx="5" fill="#FFFFFF" opacity="0.3" />
+
+    <!-- WiFi Waves (on screen) -->
+    <path d="M210 180 Q230 155 256 155 Q282 155 302 180" stroke="#0D47A1" stroke-width="6" fill="none" stroke-linecap="round" />
+    <path d="M195 195 Q225 160 256 160 Q287 160 317 195" stroke="#0D47A1" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.7" />
+    <path d="M180 210 Q220 165 256 165 Q292 165 332 210" stroke="#0D47A1" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.4" />
+
+    <!-- Connecting Dot (signal) -->
+    <circle cx="256" cy="200" r="10" fill="#0D47A1" />
+
+    <!-- Small status dots (online indicator) -->
+    <circle cx="210" cy="240" r="5" fill="#4CAF50" />
+    <circle cx="256" cy="240" r="5" fill="#4CAF50" />
+    <circle cx="302" cy="240" r="5" fill="#4CAF50" />
+
+    <!-- "NM" Text at bottom -->
+    <text x="256" y="360" font-family="'Segoe UI', Arial, sans-serif" font-size="44" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="4">
+        NM
+    </text>
+    <text x="256" y="390" font-family="'Segoe UI', Arial, sans-serif" font-size="16" font-weight="400" fill="#90CAF9" text-anchor="middle" letter-spacing="2" opacity="0.9">
+        NETWORK MONITOR
+    </text>
+
+    <!-- Decorative ring -->
+    <circle cx="256" cy="256" r="220" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.1" stroke-dasharray="8 8" />
+</svg>
