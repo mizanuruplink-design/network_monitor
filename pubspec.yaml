@@ -9,18 +9,33 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
+  # UI & Core
   cupertino_icons: ^1.0.8
   http: ^1.2.0
   url_launcher: ^6.3.0
   shared_preferences: ^2.2.2
-  flutter_local_notifications: ^17.0.0
   permission_handler: ^11.3.0
   flutter_secure_storage: ^9.0.0
-  webview_flutter: ^4.10.0
+
+  # WebView (InAppWebView ব্যবহার করছি, তাই webview_flutter দরকার নেই)
   flutter_inappwebview: ^6.0.0
+
+  # Background Task
   workmanager: ^0.9.0
+
+  # Local Notifications
+  flutter_local_notifications: ^17.0.0
+
+  # VNC Viewer (Android/iOS/Windows/macOS - Web নয়)
+  flutter_rfb: ^0.6.2
+
+  # ✅ Windows-এ VNC Viewer খোঁজার জন্য (নতুন)
+  win32: ^5.0.0
+  file_picker: ^6.1.0
+
+  # SVG Support (ঐচ্ছিক)
   flutter_svg: ^2.0.0
-  flutter_rfb: ^0.6.2   # ✅ VNC Viewer - added
 
 dev_dependencies:
   flutter_test:
@@ -29,5 +44,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
   assets:
-    - assets/logo.svg   # optional
+    - assets/logo.svg   # ঐচ্ছিক
+    # 💡 Windows EXE বান্ডেল করতে চাইলে এই ফোল্ডারে vncviewer.exe রাখুন
+    # - assets/vnc/vncviewer.exe   (প্রয়োজন হলে আনকমেন্ট করুন)

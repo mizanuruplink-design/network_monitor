@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io'; // Process, Platform, File সব কাজ করবে
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
-import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:permission_handler/permission_handler.dart';
 import 'credential_storage.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:file_picker/file_picker.dart'; // ✅ File Browser-এর জন্য
 
-// VNC Viewer - flutter_rfb (only works on non-web)
+// VNC Viewer - flutter_rfb (শুধুমাত্র Web-এ না হলে এবং ব্যাকআপ হিসেবে)
 import 'package:flutter_rfb/flutter_rfb.dart';
 
 // ============================================================
@@ -768,9 +769,22 @@ class _UserPcTabState extends State<UserPcTab> {
   }
 
   // ============================================================
-  // VNC Launch – password dialog then navigate
+  // VNC Launch – সবার আগে External Viewer চেষ্টা করবে
   // ============================================================
   void _showVncPasswordDialog(String ip, String name) {
+    // ✅ Windows: সরাসরি .exe ফাইল খুঁজে চালান
+    if (Platform.isWindows) {
+      _launchWindowsVnc(ip);
+      return;
+    }
+
+    // ✅ Android / iOS: vnc:// URI স্কিম ব্যবহার করুন
+    if (Platform.isAndroid || Platform.isIOS) {
+      _launchMobileVnc(ip);
+      return;
+    }
+
+    // ❗ macOS, Linux, Web ইত্যাদির জন্য Embedded Viewer (বিকল্প)
     final TextEditingController passwordController = TextEditingController();
     showDialog(
       context: context,
@@ -807,6 +821,235 @@ class _UserPcTabState extends State<UserPcTab> {
             },
             child: const Text('Connect'),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// 🔥 Windows-এ VNC Viewer খোঁজা ও চালানো (reg query + where)
+  Future<void> _launchWindowsVnc(String ip) async {
+    String? foundPath;
+
+    // ১. অ্যাপের নিজের ফোল্ডারে vncviewer.exe খুঁজুন (বান্ডেল)
+    try {
+      String appDir = Platform.resolvedExecutable;
+      appDir = appDir.substring(0, appDir.lastIndexOf(Platform.pathSeparator));
+      String bundledPath = '$appDir\\vncviewer.exe';
+      if (await File(bundledPath).exists()) {
+        foundPath = bundledPath;
+        print('✅ বান্ডেল ফাইল পেয়েছি: $foundPath');
+      }
+    } catch (e) {}
+
+    // ২. কমন পাথে খুঁজুন
+    if (foundPath == null) {
+      final List<String> commonPaths = [
+        r'C:\Program Files\RealVNC\VNC Viewer\vncviewer.exe',
+        r'C:\Program Files (x86)\RealVNC\VNC Viewer\vncviewer.exe',
+        r'C:\Program Files\uvnc bvba\UltraVNC\vncviewer.exe',
+        r'C:\Program Files (x86)\uvnc bvba\UltraVNC\vncviewer.exe',
+        r'C:\Program Files\TightVNC\tvnviewer.exe',
+        r'C:\Program Files\RealVNC\vncviewer.exe',
+        r'C:\Program Files (x86)\RealVNC\vncviewer.exe',
+      ];
+      for (var path in commonPaths) {
+        if (await File(path).exists()) {
+          foundPath = path;
+          print('✅ কমন পাথে পেয়েছি: $foundPath');
+          break;
+        }
+      }
+    }
+
+    // ৩. Windows Registry থেকে RealVNC-এর পাথ বের করুন (reg query ব্যবহার করে)
+    if (foundPath == null) {
+      try {
+        // RealVNC সাধারণত HKEY_LOCAL_MACHINE\SOFTWARE\RealVNC\vncviewer এ থাকে
+        final result = await Process.run(
+          'reg',
+          ['query', r'HKEY_LOCAL_MACHINE\SOFTWARE\RealVNC\vncviewer', '/v', 'InstallDir'],
+          runInShell: true,
+        );
+        if (result.exitCode == 0) {
+          final output = result.stdout.toString();
+          // আউটপুট থেকে পাথ বের করা
+          final lines = output.split('\n');
+          for (var line in lines) {
+            if (line.trim().startsWith('InstallDir')) {
+              // লাইনটি এরকম: "    InstallDir    REG_SZ    C:\Program Files\RealVNC\VNC Viewer"
+              final parts = line.split('REG_SZ');
+              if (parts.length > 1) {
+                String path = parts[1].trim();
+                // path শেষে কোনো স্পেস বা carriage return থাকলে মুছে ফেলি
+                path = path.replaceAll('\r', '').trim();
+                final exePath = '$path\\vncviewer.exe';
+                if (await File(exePath).exists()) {
+                  foundPath = exePath;
+                  print('✅ রেজিস্ট্রি থেকে পেয়েছি: $foundPath');
+                }
+              }
+            }
+          }
+        }
+      } catch (e) {
+        print('⚠️ রেজিস্ট্রি পড়তে সমস্যা: $e');
+      }
+    }
+
+    // ৪. 'where' কমান্ড দিয়ে সিস্টেমে সার্চ
+    if (foundPath == null) {
+      try {
+        final result = await Process.run('where', ['vncviewer'], runInShell: true);
+        if (result.exitCode == 0 && result.stdout.toString().isNotEmpty) {
+          foundPath = result.stdout.toString().split('\n').first.trim();
+          print('✅ where কমান্ড থেকে পেয়েছি: $foundPath');
+        }
+      } catch (e) {
+        print('⚠️ where কমান্ড ব্যর্থ: $e');
+      }
+    }
+
+    // ৫. পাওয়া গেলে চালান
+    if (foundPath != null) {
+      try {
+        print('🚀 চালানো হচ্ছে: $foundPath $ip');
+        ProcessResult result = await Process.run(foundPath, [ip], runInShell: true);
+        if (result.exitCode == 0) {
+          print('✅ সফলভাবে চালু হয়েছে');
+          return;
+        } else {
+          // UltraVNC-এর জন্য -connect
+          result = await Process.run(foundPath, ['-connect', ip], runInShell: true);
+          if (result.exitCode == 0) {
+            print('✅ -connect দিয়ে সফল');
+            return;
+          }
+        }
+      } catch (e) {
+        print('⚠️ চালাতে সমস্যা: $e');
+      }
+    }
+
+    // ৬. না পেলে Install Dialog
+    if (mounted) {
+      _showInstallDialog(ip);
+    }
+  }
+
+  /// Android / iOS-এ vnc:// URI স্কিম ব্যবহার করে RealVNC অ্যাপ খোলা
+  Future<void> _launchMobileVnc(String ip) async {
+    try {
+      final Uri vncUri = Uri.parse('vnc://$ip:5900');
+      bool launched = await launchUrl(vncUri, mode: LaunchMode.externalApplication);
+      if (launched) {
+        print('✅ Mobile VNC launched for $ip');
+        return;
+      }
+    } catch (e) {
+      print('⚠️ URI launch failed: $e');
+    }
+
+    // অ্যাপ না থাকলে Install Dialog
+    if (mounted) {
+      _showInstallDialog(ip);
+    }
+  }
+
+  /// Install Dialog (Browse সহ) – সঠিক FilePicker ব্যবহার
+  void _showInstallDialog(String ip) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('VNC Viewer Required'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'VNC Viewer not found on this device.\n\n'
+                  'If you have it installed, click "Browse" to locate vncviewer.exe.\n'
+                  'Otherwise, download and install it.',
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () async {
+                // ✅ FilePicker-এর সঠিক মেথড
+                FilePickerResult? result = await FilePicker.platform.pickFiles(
+                  dialogTitle: 'Select vncviewer.exe',
+                  type: FileType.custom,
+                  allowedExtensions: ['exe'],
+                  allowMultiple: false,
+                );
+                if (result != null && result.files.single.path != null) {
+                  String selectedPath = result.files.single.path!;
+                  if (selectedPath.toLowerCase().contains('vncviewer')) {
+                    try {
+                      ProcessResult processResult = await Process.run(selectedPath, [ip], runInShell: true);
+                      if (processResult.exitCode == 0) {
+                        Navigator.pop(context);
+                        return;
+                      } else {
+                        processResult = await Process.run(selectedPath, ['-connect', ip], runInShell: true);
+                        if (processResult.exitCode == 0) {
+                          Navigator.pop(context);
+                          return;
+                        }
+                      }
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Failed to launch selected file'), backgroundColor: Colors.red),
+                      );
+                    } catch (e) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+                      );
+                    }
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please select a valid vncviewer.exe'), backgroundColor: Colors.orange),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.folder_open),
+              label: const Text('Browse Manually...'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          if (Platform.isWindows)
+            TextButton(
+              onPressed: () async {
+                await launchUrl(
+                  Uri.parse('https://www.realvnc.com/en/connect/download/viewer/'),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              child: const Text('Download RealVNC'),
+            ),
+          if (Platform.isAndroid)
+            TextButton(
+              onPressed: () async {
+                await launchUrl(
+                  Uri.parse('market://details?id=com.realvnc.viewer.android'),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              child: const Text('Install from Play Store'),
+            ),
+          if (Platform.isIOS)
+            TextButton(
+              onPressed: () async {
+                await launchUrl(
+                  Uri.parse('https://apps.apple.com/app/realvnc-viewer/id1144238007'),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              child: const Text('Install from App Store'),
+            ),
         ],
       ),
     );
@@ -1703,7 +1946,7 @@ class _NetworkDevicesTabState extends State<NetworkDevicesTab> {
   }
 
   // ============================================================
-  // BUILD UI (unchanged)
+  // BUILD UI
   // ============================================================
   @override
   Widget build(BuildContext context) {
